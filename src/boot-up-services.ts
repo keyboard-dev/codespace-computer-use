@@ -1,6 +1,7 @@
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import { generateKeyPair } from './utils/asymmetric-crypto.js';
+import { DesktopService, DesktopConfig, DesktopStatus } from './desktop-service.js';
 
 interface ServiceConfig {
   name: string;
@@ -20,6 +21,7 @@ interface ServiceProcess {
 export class ServiceBootstrap {
   private services: ServiceProcess[] = [];
   private readonly projectRoot: string;
+  private desktopService: DesktopService | null = null;
 
   constructor() {
     // Get project root (parent directory of dist/src)
@@ -133,20 +135,60 @@ export class ServiceBootstrap {
   }
 
   /**
+   * Start the XFCE desktop environment with Chrome browser.
+   * Installs packages automatically if not already present.
+   */
+  async startDesktop(config?: DesktopConfig): Promise<DesktopStatus> {
+    if (!this.desktopService) {
+      this.desktopService = new DesktopService(config);
+    }
+    return this.desktopService.start();
+  }
+
+  /**
+   * Stop the desktop environment.
+   */
+  async stopDesktop(): Promise<void> {
+    if (this.desktopService) {
+      await this.desktopService.stop();
+    }
+  }
+
+  /**
+   * Get desktop status.
+   */
+  getDesktopStatus(): DesktopStatus | null {
+    return this.desktopService?.getStatus() ?? null;
+  }
+
+  /**
    * Get status of all services
    */
   getServicesStatus(): { name: string; status: string }[] {
-    return this.services.map(service => ({
+    const statuses = this.services.map(service => ({
       name: service.name,
       status: service.status,
     }));
+
+    if (this.desktopService) {
+      statuses.push({
+        name: 'XFCE Desktop',
+        status: this.desktopService.running ? 'running' : 'stopped',
+      });
+    }
+
+    return statuses;
   }
 
   /**
    * Shutdown all services gracefully
    */
   async shutdown(): Promise<void> {
-    
+
+    // Stop desktop environment
+    if (this.desktopService?.running) {
+      await this.stopDesktop();
+    }
 
     for (const service of this.services) {
       if (service.status === 'running' || service.status === 'starting') {

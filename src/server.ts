@@ -1005,6 +1005,63 @@ const server = http.createServer((req: http.IncomingMessage, res: http.ServerRes
             }));
         }
         
+    // ============ Desktop Environment Endpoints ============
+
+    } else if (req.method === 'POST' && req.url === '/desktop/start') {
+        // Start XFCE desktop with Chrome browser
+        let body = '';
+        req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
+        req.on('end', async () => {
+            try {
+                const config = body ? JSON.parse(body) : {};
+                if (!serviceBootstrap) {
+                    res.writeHead(503, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: 'Service bootstrap not ready' }));
+                    return;
+                }
+                const status = await serviceBootstrap.startDesktop(config);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: true, desktop: status }));
+            } catch (error: any) {
+                console.error('Failed to start desktop:', error.message);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: error.message }));
+            }
+        });
+
+    } else if (req.method === 'POST' && req.url === '/desktop/stop') {
+        // Stop the desktop environment
+        (async (): Promise<void> => {
+            try {
+                if (!serviceBootstrap) {
+                    res.writeHead(503, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: 'Service bootstrap not ready' }));
+                    return;
+                }
+                await serviceBootstrap.stopDesktop();
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: true, message: 'Desktop stopped' }));
+            } catch (error: any) {
+                console.error('Failed to stop desktop:', error.message);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: error.message }));
+            }
+        })();
+
+    } else if (req.method === 'GET' && req.url === '/desktop/status') {
+        // Get desktop environment status
+        try {
+            const status = serviceBootstrap?.getDesktopStatus();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+                success: true,
+                desktop: status ?? { running: false, message: 'Desktop service not initialized' }
+            }));
+        } catch (error: any) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: error.message }));
+        }
+
     } else {
         res.writeHead(404);
         res.end('Not found');
